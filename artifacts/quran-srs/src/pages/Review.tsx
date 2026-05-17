@@ -1,10 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useLocation, useParams } from "wouter";
 import { fetchSurahDetail, SurahDetail } from "@/lib/quran-api";
 import {
   getSurahProgress,
   saveSurahProgress,
-  getNextSession,
   getDueAyahs,
   applyReview,
   unlockNextAyah,
@@ -32,6 +31,8 @@ export default function Review() {
   const [sessionDone, setSessionDone] = useState(false);
   const [justUnlocked, setJustUnlocked] = useState(false);
 
+  const activeRef = useRef<HTMLDivElement>(null);
+
   // Load surah + progress
   useEffect(() => {
     fetchSurahDetail(surahNumber)
@@ -39,8 +40,6 @@ export default function Review() {
         setSurah(detail);
         const prog = getSurahProgress(surahNumber, detail.numberOfAyahs);
         setProgress(prog);
-
-        // Build session
         const queue = buildSession(prog);
         setSessionQueue(queue);
         setSessionDone(queue.length === 0);
@@ -49,15 +48,18 @@ export default function Review() {
       .finally(() => setLoading(false));
   }, [surahNumber]);
 
+  // Scroll active ayah into view whenever it changes
+  useEffect(() => {
+    if (activeRef.current) {
+      activeRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [currentIndex, sessionQueue]);
+
   function buildSession(prog: SurahProgress): number[] {
     const due = getDueAyahs(prog);
     if (due.length > 0) return due;
-
-    // No due — unlock next locked
     const nextLocked = prog.findIndex(a => a.status === "locked");
-    if (nextLocked !== -1) {
-      return [nextLocked];
-    }
+    if (nextLocked !== -1) return [nextLocked];
     return [];
   }
 
@@ -69,22 +71,11 @@ export default function Review() {
 
   const handleGrade = useCallback((remembered: boolean) => {
     if (!surah || currentAyahIndex < 0) return;
-
-    let updatedProgress = applyReview(progress, currentAyahIndex, remembered);
-
-    // If this was the first time (unlocking), and they remembered it,
-    // ensure the next locked line is unlocked for future sessions
-    const wasFirstTime = progress[currentAyahIndex].status === "locked" || 
-      (progress[currentAyahIndex].nextReviewDate !== null && 
-       progress[currentAyahIndex].nextReviewDate! <= Date.now() &&
-       progress[currentAyahIndex].level === 1 &&
-       justUnlocked);
-
+    const updatedProgress = applyReview(progress, currentAyahIndex, remembered);
     setJustUnlocked(false);
     saveSurahProgress(surahNumber, updatedProgress);
     setProgress(updatedProgress);
 
-    // Move to next
     const nextIndex = currentIndex + 1;
     if (nextIndex >= sessionQueue.length) {
       setSessionDone(true);
@@ -92,14 +83,13 @@ export default function Review() {
       setCurrentIndex(nextIndex);
       setRevealed(false);
     }
-  }, [surah, progress, currentAyahIndex, currentIndex, sessionQueue, surahNumber, justUnlocked]);
+  }, [surah, progress, currentAyahIndex, currentIndex, sessionQueue, surahNumber]);
 
   const handleSkipUnlock = () => {
     if (!surah) return;
     const updated = unlockNextAyah(progress);
     saveSurahProgress(surahNumber, updated);
     setProgress(updated);
-
     const newQueue = buildSession(updated);
     setSessionQueue(newQueue);
     setCurrentIndex(0);
@@ -129,66 +119,102 @@ export default function Review() {
   const totalAyahs = surah.numberOfAyahs;
   const nextReviewTs = getNextReviewTime(progress);
 
+  // All ayahs that come before the current one in the surah (by surah order, not queue order)
+  const precedingAyahs = currentAyahIndex > 0
+    ? surah.ayahs.slice(0, currentAyahIndex)
+    : [];
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      {/* Header */}
-      <div className="border-b border-border">
-        <div className="max-w-2xl mx-auto px-4 py-5">
+      {/* Sticky header */}
+      <div className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur-sm">
+        <div className="max-w-2xl mx-auto px-4 py-4">
           <button
-            className="font-mono text-xs text-muted-foreground hover:text-foreground mb-3 transition-colors"
+            className="font-mono text-xs text-muted-foreground hover:text-foreground mb-2 transition-colors"
             onClick={() => setLocation("/")}
             data-testid="button-back"
           >
             ← back
           </button>
           <div className="text-center">
-            <h1 className="hafs text-2xl text-foreground" data-testid="text-surah-name">{surah.name}</h1>
-            <p className="font-mono text-sm text-muted-foreground mt-0.5">
+            <h1 className="hafs text-xl text-foreground" data-testid="text-surah-name">{surah.name}</h1>
+            <p className="font-mono text-xs text-muted-foreground mt-0.5">
               {surah.englishName} · {surah.englishNameTranslation}
             </p>
           </div>
-
-          {/* Progress bar */}
-          <div className="mt-4">
+          <div className="mt-3">
             <SegmentedBar
               total={Math.min(totalAyahs, 40)}
               due={Math.round((dueCount / totalAyahs) * Math.min(totalAyahs, 40))}
               unlocked={Math.round((unlockedCount / totalAyahs) * Math.min(totalAyahs, 40))}
               className="w-full"
             />
-            <p className="font-mono text-xs text-muted-foreground mt-1.5">
-              {unlockedCount}/{totalAyahs} unlocked · {" "}
+            <p className="font-mono text-xs text-muted-foreground mt-1">
+              {unlockedCount}/{totalAyahs} unlocked ·{" "}
               <span style={{ color: "#e03b24" }}>{dueCount} due for review</span>
             </p>
           </div>
         </div>
       </div>
 
-      {/* Main content */}
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-10 max-w-2xl mx-auto w-full">
+      {/* Scrollable content */}
+      <div className="flex-1 max-w-2xl mx-auto w-full px-4">
         {sessionDone ? (
-          <SessionComplete
-            nextReviewTs={nextReviewTs}
-            onUnlock={handleSkipUnlock}
-            hasLocked={progress.some(a => a.status === "locked")}
-          />
-        ) : currentAyah && currentProgress ? (
-          <AyahCard
-            ayah={currentAyah}
-            level={currentProgress.level}
-            revealed={revealed}
-            queuePosition={currentIndex + 1}
-            queueTotal={sessionQueue.length}
-            onReveal={handleReveal}
-            onGrade={handleGrade}
-          />
-        ) : null}
+          <div className="flex items-center justify-center py-20">
+            <SessionComplete
+              nextReviewTs={nextReviewTs}
+              onUnlock={handleSkipUnlock}
+              hasLocked={progress.some(a => a.status === "locked")}
+            />
+          </div>
+        ) : (
+          <div className="py-8 flex flex-col gap-0">
+            {/* Preceding ayahs — fully revealed, muted style */}
+            {precedingAyahs.map((ayah, i) => (
+              <div
+                key={ayah.numberInSurah}
+                className="py-5 border-b border-border/50"
+                data-testid={`preceding-ayah-${ayah.numberInSurah}`}
+              >
+                <div className="flex items-start justify-between gap-3 mb-2">
+                  <span className="font-mono text-xs text-muted-foreground/60 flex-shrink-0 mt-1">
+                    {ayah.numberInSurah}
+                  </span>
+                  <p
+                    className="hafs text-2xl leading-loose text-right text-muted-foreground/70 flex-1"
+                    dir="rtl"
+                  >
+                    {ayah.text}
+                  </p>
+                </div>
+              </div>
+            ))}
+
+            {/* Active ayah */}
+            {currentAyah && currentProgress && (
+              <div ref={activeRef} className="py-8">
+                <ActiveAyahCard
+                  ayah={currentAyah}
+                  level={currentProgress.level}
+                  revealed={revealed}
+                  queuePosition={currentIndex + 1}
+                  queueTotal={sessionQueue.length}
+                  onReveal={handleReveal}
+                  onGrade={handleGrade}
+                />
+              </div>
+            )}
+
+            {/* Bottom spacer so the active card isn't flush against bottom */}
+            <div className="h-24" />
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-interface AyahCardProps {
+interface ActiveAyahCardProps {
   ayah: { numberInSurah: number; text: string };
   level: number;
   revealed: boolean;
@@ -198,20 +224,17 @@ interface AyahCardProps {
   onGrade: (remembered: boolean) => void;
 }
 
-function AyahCard({ ayah, level, revealed, queuePosition, queueTotal, onReveal, onGrade }: AyahCardProps) {
+function ActiveAyahCard({ ayah, level, revealed, queuePosition, queueTotal, onReveal, onGrade }: ActiveAyahCardProps) {
   return (
-    <div className="w-full flex flex-col items-center gap-8">
-      {/* Ayah number + session progress */}
-      <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
-        <span data-testid="text-ayah-number">Ayah {ayah.numberInSurah}</span>
-        <span>·</span>
-        <span>Level {level}</span>
-        <span>·</span>
+    <div className="w-full flex flex-col items-center gap-6">
+      {/* Ayah meta */}
+      <div className="w-full flex items-center justify-between font-mono text-xs text-muted-foreground">
         <span data-testid="text-session-progress">{queuePosition} of {queueTotal}</span>
+        <span data-testid="text-ayah-number">Ayah {ayah.numberInSurah} · Level {level}</span>
       </div>
 
-      {/* The text */}
-      <div className="w-full rounded-sm border border-border bg-card p-6 min-h-[8rem] flex items-center justify-center">
+      {/* Active text card */}
+      <div className="w-full rounded-sm border-2 border-foreground bg-card p-6 min-h-[7rem] flex items-center justify-center shadow-md">
         <MaskedText text={ayah.text} level={level} revealed={revealed} />
       </div>
 
@@ -263,27 +286,18 @@ function SessionComplete({ nextReviewTs, onUnlock, hasLocked }: SessionCompleteP
     <div className="text-center flex flex-col items-center gap-6" data-testid="session-complete">
       <div className="w-12 h-1 bg-foreground" />
       <div>
-        <p className="font-mono text-sm font-medium text-foreground">
-          No lines due.
-        </p>
+        <p className="font-mono text-sm font-medium text-foreground">No lines due.</p>
         {nextReviewTs ? (
           <p className="font-mono text-xs text-muted-foreground mt-1">
             Next review in{" "}
-            <span style={{ color: "#e03b24" }}>
-              {formatTimeUntil(nextReviewTs)}
-            </span>
+            <span style={{ color: "#e03b24" }}>{formatTimeUntil(nextReviewTs)}</span>
           </p>
         ) : hasLocked ? (
-          <p className="font-mono text-xs text-muted-foreground mt-1">
-            All unlocked lines are mastered.
-          </p>
+          <p className="font-mono text-xs text-muted-foreground mt-1">All unlocked lines are mastered.</p>
         ) : (
-          <p className="font-mono text-xs text-muted-foreground mt-1">
-            All lines are graduated — well done.
-          </p>
+          <p className="font-mono text-xs text-muted-foreground mt-1">All lines are graduated — well done.</p>
         )}
       </div>
-
       {hasLocked && (
         <button
           className="px-6 py-2.5 border border-border font-mono text-xs hover:bg-accent/60 transition-colors"
