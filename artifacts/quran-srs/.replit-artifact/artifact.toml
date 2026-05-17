@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Quran SRS"
+version = "1.0.0"
+id = "artifacts/quran-srs"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25442
+
+[services.development]
+run = "pnpm --filter @workspace/quran-srs run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/quran-srs", "run", "build" ]
+publicDir = "artifacts/quran-srs/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25442"
+BASE_PATH = "/"

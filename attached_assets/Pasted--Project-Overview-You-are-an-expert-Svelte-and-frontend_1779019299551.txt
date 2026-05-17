@@ -1,0 +1,71 @@
+# Project Overview
+You are an expert Svelte and frontend developer. Please build a 100% client-side web application designed to help users memorize the Quran and other Arabic texts using a strict "Spaced Repetition System" (SRS) combined with "Progressive Text Masking". This is heavily inspired by the "LineByLine" web app.
+
+# Tech Stack & Architecture
+- Framework: SvelteKit (configured for SSG/SPA via `@sveltejs/adapter-static`, `export const ssr = false`) or standard Svelte + Vite.
+- Backend: NONE. 100% client-side.
+- State Management: Svelte stores deeply synced to `localStorage`.
+- Styling: Tailwind CSS. 
+- Theme/Vibe: A minimalist, paper-like background (e.g., `#f4f4f0`) with stark, functional UI elements.
+
+# Typography & Fonts (CRITICAL)
+- The UI should use a standard monospace or clean sans-serif font.
+- The Arabic text MUST use the King Fahd Glorious Quran Printing Complex (KFGQPC) Hafs font. 
+- Include this in the global CSS or `<svelte:head>`:
+  `@import url('https://cdn.jsdelivr.net/gh/thetruetruth/quran-data-kfgqpc@main/css/kfgqpc.font.css');`
+- Apply the font to the Arabic text using `.hafs` or `font-family: "hafs18"`.
+
+# Data Structure & State Management
+We need to track the user's memorization progress for every single Ayah (line).
+In `localStorage`, maintain a `userProgress` object mapping `surahNumber` to an array of line objects:
+```json
+{
+  "status": "locked" | "learning" | "graduated",
+  "level": 0, // Determines how much text is masked
+  "interval": 0, // Days until next review
+  "nextReviewDate": null // Timestamp
+}
+Core Logic: The "LineByLine" Spaced Repetition Method
+Unlike standard flashcards, order matters, and the text fades away as memory improves.
+1. Text Masking Levels (Progressive Fading)
+When an Ayah is reviewed, its level dictates its appearance. Since Arabic is Right-to-Left (RTL), masking starts from the left (the end of the sentence) and moves right.
+* Level 1 (New): 100% visible.
+* Level 2: The last 30% of words are replaced with dots/dashes.
+* Level 3: The last 60% of words are replaced with dots/dashes.
+* Level 4: 90% of words are masked.
+* Level 5 (Mastered): Only the very first word (or first letter of the first word) is visible. Note: When masking text, do not remove it from the DOM completely (which breaks layout). Replace words with a visual placeholder that has a light grey background to indicate missing text.
+* Level 6: Hide all the words, and only leave lines and dots representing the words that exist hidden
+2. Review Scheduling (SRS)
+* Yes (Remembered): level increases by 1 (max 5). interval multiplies (e.g., 1 day, 3 days, 7 days, 14 days). nextReviewDate = now + interval.
+* No (Forgot): level drops by 1 (min 1). interval resets to 1 day. nextReviewDate = tomorrow.
+3. Session Flow
+* A session consists of all lines where nextReviewDate <= Date.now().
+* If no lines are due, the app automatically unlocks 1 new line from the "locked" pool to introduce new material.
+* If no lines are due and the Surah is fully learned, show a lockout message: "No lines due. Next review in X hours/minutes."
+Application Views
+View 1: The Dashboard (Home)
+* Fetch the list of Surahs from https://api.alquran.cloud/v1/surah.
+* Display a vertical list of the texts the user is studying.
+* Visuals for each item:
+    * Left side: Title of the Surah and a small subtitle.
+    * Right side: A segmented, blocky Red progress bar indicating due items. Below it, text reading "X lines due" (in a monospaced red font, e.g., #e03b24).
+View 2: The Review Interface
+When a user clicks a Surah on the Dashboard, fetch its lines from https://api.alquran.cloud/v1/surah/{surah_number} (cache this locally after the first fetch).
+* Header: Show the Title and Subtitle centered.
+* Progress Bar: A wide, segmented red block bar. Below it: "X of Y lines unlocked; Z lines due for review."
+* The Active Line: - Centered, dir="rtl", large font (text-3xl, generous line height).
+    * Initially, display it according to its Masking Level (greyed out/partially hidden).
+    * Below the line, a single button: "Reveal Line".
+* The Grading Step:
+    * When "Reveal Line" is clicked, the text becomes 100% visible.
+    * The "Reveal" button disappears.
+    * Two buttons appear below the text: [ No ] and [ Yes ], flanked by the text "Did you remember this line?".
+    * Clicking Yes/No applies the SRS logic, updates localStorage, and loads the next due line.
+Implementation Steps for the AI:
+1. Setup Svelte project, Tailwind, and the KFGQPC font. Apply the paper-like background color to body.
+2. Create the localStorage sync utilities and the SRS algorithm logic (calculating Next Review Dates and Levels).
+3. Build the Dashboard view to match the described layout (Title left, Red Segmented Bar + "X lines due" right).
+4. Build the Review Interface with the RTL masking logic. Ensure the text masks from left to right (end of the Arabic sentence to the beginning).
+5. Implement the state machine for the review flow: Show Masked -> Click Reveal -> Show Unmasked -> Click Yes/No -> Load Next.
+6. Ensure logic exists to "Unlock" the next chronological line if the user has 0 lines due for review.
+Please generate the complete, production-ready code.
