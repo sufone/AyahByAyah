@@ -1,16 +1,16 @@
-import { getMaskConfig } from "@/lib/srs";
+import { stageMaskLevel } from "@/lib/srs";
 
 interface MaskedTextProps {
   text: string;
-  level: number;
+  stage: number;
   revealed: boolean;
 }
 
-export function MaskedText({ text, level, revealed }: MaskedTextProps) {
+export function MaskedText({ text, stage, revealed }: MaskedTextProps) {
+  const level = stageMaskLevel(stage);
   const words = text.trim().split(/\s+/);
-  const { maskFraction, hideAll } = getMaskConfig(level);
 
-  if (revealed) {
+  if (revealed || level === 1) {
     return (
       <p className="hafs text-3xl leading-loose text-right" dir="rtl" data-testid="text-ayah-revealed">
         {text}
@@ -18,13 +18,12 @@ export function MaskedText({ text, level, revealed }: MaskedTextProps) {
     );
   }
 
-  if (hideAll) {
-    // Level 6: show all words as line placeholders
+  // Level 6 (not currently used but kept for future): all as line placeholders
+  if (level >= 6) {
     return (
       <p className="text-right leading-loose flex flex-wrap justify-end gap-1" dir="rtl" data-testid="text-ayah-hidden">
         {words.map((word, i) => {
-          const charCount = word.length;
-          const width = Math.max(24, charCount * 7);
+          const width = Math.max(24, word.length * 7);
           return (
             <span
               key={i}
@@ -37,27 +36,33 @@ export function MaskedText({ text, level, revealed }: MaskedTextProps) {
     );
   }
 
-  // For RTL Arabic: "last N%" means the leftmost words visually (end of sentence semantically)
-  // We mask from the end of the words array (which is visually on the left in RTL)
+  // Level 2: last 25% masked
+  // Level 3: last 50% masked
+  // Level 4: last 75% masked
+  // Level 5: all except first word masked
+  const maskFractionMap: Record<number, number> = { 2: 0.25, 3: 0.50, 4: 0.75, 5: 1 };
+  const maskFraction = maskFractionMap[level] ?? 0;
+
   const totalWords = words.length;
-  let maskedCount = Math.round(totalWords * maskFraction);
+  let maskedCount: number;
 
   if (level === 5) {
-    // Only first word visible → mask all except first (index 0 in array = rightmost in RTL display = beginning)
-    maskedCount = totalWords - 1;
+    // Only first word visible (index 0, rightmost in RTL = start of sentence)
+    maskedCount = Math.max(0, totalWords - 1);
+  } else {
+    maskedCount = Math.round(totalWords * maskFraction);
   }
 
-  // In the array, index 0 is the first word (rightmost in RTL display)
-  // We mask from the end of the array (which appears on the left in RTL)
-  const visibleUpTo = totalWords - maskedCount; // words from index 0..visibleUpTo-1 are visible
+  // In RTL display, the array's end is on the left (end of sentence).
+  // We mask from the end of the array (visually left side).
+  const visibleUpTo = totalWords - maskedCount;
 
   return (
     <p className="hafs text-3xl leading-loose text-right" dir="rtl" data-testid="text-ayah-masked">
       {words.map((word, i) => {
         const isMasked = i >= visibleUpTo;
         if (isMasked) {
-          const charCount = word.length;
-          const width = Math.max(20, charCount * 8);
+          const width = Math.max(20, word.length * 8);
           return (
             <span key={i} className="inline-block">
               {" "}
@@ -69,11 +74,7 @@ export function MaskedText({ text, level, revealed }: MaskedTextProps) {
             </span>
           );
         }
-        return (
-          <span key={i}>
-            {i > 0 ? " " : ""}{word}
-          </span>
-        );
+        return <span key={i}>{i > 0 ? " " : ""}{word}</span>;
       })}
     </p>
   );

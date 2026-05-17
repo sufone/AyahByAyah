@@ -8,6 +8,7 @@ export default function Dashboard() {
   const [surahs, setSurahs] = useState<Surah[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0); // Forces re-render every minute
   const [, setLocation] = useLocation();
 
   useEffect(() => {
@@ -15,6 +16,12 @@ export default function Dashboard() {
       .then(setSurahs)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
+  }, []);
+
+  // Refresh due counts every 60 seconds
+  useEffect(() => {
+    const id = setInterval(() => setTick(t => t + 1), 60_000);
+    return () => clearInterval(id);
   }, []);
 
   if (loading) {
@@ -38,7 +45,6 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-2xl mx-auto px-4 py-12">
-        {/* Header */}
         <div className="mb-10">
           <h1 className="text-2xl font-mono font-bold tracking-tight text-foreground" data-testid="text-app-title">
             Quran SRS
@@ -48,11 +54,10 @@ export default function Dashboard() {
           </p>
         </div>
 
-        {/* Surah list */}
         <div className="divide-y divide-border" data-testid="surah-list">
           {surahs.map(surah => (
             <SurahRow
-              key={surah.number}
+              key={`${surah.number}-${tick}`}
               surah={surah}
               onClick={() => setLocation(`/review/${surah.number}`)}
             />
@@ -65,17 +70,15 @@ export default function Dashboard() {
 
 function SurahRow({ surah, onClick }: { surah: Surah; onClick: () => void }) {
   const progress = getSurahProgress(surah.number, surah.numberOfAyahs);
-  const dueIndices = getDueAyahs(progress);
-  const dueCount = dueIndices.length;
+  const dueCount = getDueAyahs(progress).length;
   const unlockedCount = progress.filter(a => a.status !== "locked").length;
 
   return (
     <button
-      className="w-full flex items-center justify-between py-4 px-0 hover:bg-accent/40 transition-colors group text-left"
+      className="w-full flex items-center justify-between py-4 px-0 hover:bg-accent/40 transition-colors text-left"
       onClick={onClick}
       data-testid={`surah-row-${surah.number}`}
     >
-      {/* Left: Surah info */}
       <div className="flex items-center gap-3 min-w-0">
         <span className="font-mono text-xs text-muted-foreground w-7 text-right flex-shrink-0">
           {surah.number}
@@ -90,7 +93,6 @@ function SurahRow({ surah, onClick }: { surah: Surah; onClick: () => void }) {
         </div>
       </div>
 
-      {/* Right: progress bar + due count */}
       <div className="flex flex-col items-end gap-1.5 flex-shrink-0 ml-4">
         {unlockedCount > 0 ? (
           <>

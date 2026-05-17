@@ -1,0 +1,47 @@
+# Feature Update: Advanced Spaced Repetition (SRS) & Coupled Masking
+
+The current static interval system is too rigid. We need to implement a dynamic Spaced Repetition System (SRS) heavily inspired by the SM-2 algorithm (Anki/SuperMemo), tailored specifically for progressive text memorization. 
+
+The core requirement is to couple the **Review Interval** directly with the **Masking Level**. As the interval grows, the difficulty (masking) must increase simultaneously. We also need to introduce "Learning Steps" so the user sees a line again in the *same session* (e.g., 10 minutes later) before it graduates to multi-day intervals.
+
+Please refactor the core memorization logic, state management, and queue system based on the following rules:
+
+## 1. The SRS & Masking Matrix
+Replace the current arbitrary levels with this strict progression matrix. Every line starts at Stage 0.
+
+- **Stage 0 (New / Forgot):** - Interval: `0 minutes` (Review immediately or at the end of the current queue).
+  - Masking: `Level 1` (100% of the text is fully visible).
+- **Stage 1 (Learning):** - Interval: `10 minutes`.
+  - Masking: `Level 2` (The last 25% of the text is masked with placeholders).
+- **Stage 2 (Graduating):** - Interval: `12 hours`.
+  - Masking: `Level 3` (The last 50% of the text is masked).
+- **Stage 3 (Reviewing):** - Interval: `3 days`.
+  - Masking: `Level 4` (The last 75% of the text is masked).
+- **Stage 4 (Mastery):** - Interval: `7 days`.
+  - Masking: `Level 5` (Only the first word/letter is visible. All else is masked).
+- **Stage 5+ (Long-Term Retention):** - Interval: Previous Interval * `Ease Factor` (Default to 2.5). Example: 7 days -> 17.5 days -> ~44 days.
+  - Masking: Stays at `Level 5`.
+
+## 2. Grading Logic Updates
+When the user clicks "Reveal" and grades themselves:
+- **If YES (Remembered):** - Increment the line's Stage by +1. 
+  - Calculate the new `nextReviewDate` based on the exact timestamp of *now* + the specific Interval for the new Stage.
+- **If NO (Forgot):** - Reset the line completely to Stage 0 (Interval: 0m, Masking: 100% visible, due immediately). 
+  - If the line had an `Ease Factor` (Stage 5+), reduce it by `0.2` (minimum threshold of `1.3`) so it comes back slightly faster in the future.
+
+## 3. Real-Time Queue Management
+Because we now have intra-session intervals (like 10 minutes), the queue needs to handle time dynamically.
+- Store `nextReviewDate` as a precise UNIX timestamp (milliseconds).
+- On the Dashboard and Review interfaces, run a `setInterval` loop every minute to recalculate how many lines are currently due (`nextReviewDate <= Date.now()`).
+- If the user finishes all immediately due items, but has items due in the near future (e.g., an item is currently in the 10-minute waiting period), the UI should display: 
+  > *"All caught up for now! Next item due in X minutes."* - *Crucial flow:* If the user is waiting for that 10-minute item, but there are still "Locked" (unseen) lines in the Surah, the app should automatically unlock 1 new line to fill the user's time.
+
+## 4. State Object Refactor
+Ensure the `localStorage` object for each line accommodates this new logic. Example structure:
+```json
+{
+  "stage": 0, // 0 to 5+
+  "easeFactor": 2.5,
+  "nextReviewDate": 1716000000000 // Timestamp
+}
+Please carefully refactor the Svelte stores, the grading action functions, and the UI components to support precise timestamps and this coupled masking/interval progression.
