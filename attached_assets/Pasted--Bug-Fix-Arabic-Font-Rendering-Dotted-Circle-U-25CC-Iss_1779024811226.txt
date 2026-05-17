@@ -1,0 +1,29 @@
+# Bug Fix: Arabic Font Rendering & "Dotted Circle" (U+25CC) Issue
+
+We are encountering a severe rendering bug in the Arabic text. Several Uthmani diacritics and combining marks are rendering as "dotted circles" (U+25CC) superimposed on the text, rather than attaching properly to their base letters.
+
+This is a known issue when dealing with Arabic typography on the web. Please implement the following 3 fixes to resolve the Uthmani font rendering:
+
+## 1. Fix CSS Letter Spacing (Crucial)
+Any letter spacing breaks Arabic cursive ligatures and orphans combining marks. 
+- In the Svelte component that renders the Arabic text, explicitly force the letter spacing to normal.
+- Add the Tailwind class `tracking-normal` to the Arabic text container. 
+- To be absolutely safe, add an inline style or custom CSS class: `letter-spacing: 0px !important; word-spacing: normal;` to the `.hafs` font class globally.
+
+## 2. Update the API Fetch Endpoint (Uthmani Edition)
+The King Fahd (KFGQPC) font requires proper Uthmani text encoding to render its ligatures correctly. The default API endpoint provides standard text, which is causing glyph misses.
+- Update the fetch URL in the API logic from:
+  `https://api.alquran.cloud/v1/surah/{surah_number}`
+  To:
+  `https://api.alquran.cloud/v1/surah/{surah_number}/quran-uthmani`
+
+## 3. Safe Word-Splitting Logic & Font Fallback
+When parsing the Ayah into words for the progressive masking, a naive `split(' ')` might be breaking combining marks if there are zero-width spaces or non-breaking spaces.
+- Ensure the word-splitting logic uses a regex that safely respects Arabic word boundaries, or simply splits by standard spaces while preserving any trailing diacritics.
+- **Add a robust font fallback:** The KFGQPC font CDN occasionally fails to load specific Uthmani symbols. Add Google's 'Amiri Quran' as an automatic fallback.
+- In your `<svelte:head>` or global CSS, add:
+  `@import url('https://fonts.googleapis.com/css2?family=Amiri+Quran&display=swap');`
+- Update the font-family CSS rule to:
+  `font-family: "hafs18", "Amiri Quran", serif;`
+
+Please refactor the necessary files (the API fetching logic, the global CSS, and the Progressive Reader component) to apply these typographic fixes immediately.

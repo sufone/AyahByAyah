@@ -8,7 +8,8 @@ interface MaskedTextProps {
 
 export function MaskedText({ text, stage, revealed }: MaskedTextProps) {
   const level = stageMaskLevel(stage);
-  const words = text.trim().split(/\s+/);
+  // Split on standard spaces only — preserves diacritics and combining marks attached to each word
+  const words = text.trim().split(" ").filter(w => w.length > 0);
 
   if (revealed || level === 1) {
     return (

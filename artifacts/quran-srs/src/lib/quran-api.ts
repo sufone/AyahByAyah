@@ -24,7 +24,7 @@ export interface SurahDetail {
 }
 
 const SURAH_LIST_KEY = "quran_surah_list";
-const SURAH_DETAIL_PREFIX = "quran_surah_detail_";
+const SURAH_DETAIL_PREFIX = "quran_surah_detail_uthmani_v1_";
 
 export async function fetchSurahList(): Promise<Surah[]> {
   const cached = localStorage.getItem(SURAH_LIST_KEY);
@@ -43,7 +43,7 @@ export async function fetchSurahDetail(surahNumber: number): Promise<SurahDetail
   const cached = localStorage.getItem(key);
   if (cached) return JSON.parse(cached);
 
-  const res = await fetch(`https://api.alquran.cloud/v1/surah/${surahNumber}`);
+  const res = await fetch(`https://api.alquran.cloud/v1/surah/${surahNumber}/quran-uthmani`);
   if (!res.ok) throw new Error(`Failed to fetch Surah ${surahNumber}`);
   const data = await res.json();
   const detail: SurahDetail = data.data;
