@@ -1,0 +1,32 @@
+# Bug Fix: Masked Line Layout Collapse & CSS Refactoring
+
+Your previous fix for the "Initial Hidden State" broke the physical Mushaf layout. The masked words collapsed into tiny, misaligned dashes, destroying the `justify-between` flexbox spacing.
+
+This happens because the exact width of the QPC font glyphs is required to maintain the layout. You must NEVER replace the `code_v2` content with dashes or empty strings, and using `border-b` on these specialized fonts causes baseline alignment issues.
+
+Please refactor the masking CSS inside `MushafPage.tsx` using the "Redacted Block" method:
+
+## 1. Rule: NEVER Alter DOM Content
+Every single word `<span>` MUST permanently contain the exact API data:
+`dangerouslySetInnerHTML={{ __html: word.code_v2 }}`
+Do not replace the text with dashes or placeholders, even when the word is hidden.
+
+## 2. The "Redacted Block" Masking CSS
+To hide a word, we will make the text itself transparent, but apply a solid background color to the span. Because the transparent text is still there, the span will maintain the exact physical width of the calligraphic word, keeping the Mushaf layout pristine.
+
+Update your state-based CSS logic for the word `<span>` elements:
+
+- **State A (Future/Locked Ayahs):** `"text-black opacity-20 transition-opacity duration-300"` 
+  *(User can faintly see the page context, but it doesn't distract).*
+
+- **State B (Active Ayah - BEFORE Reveal & MASKED words AFTER Reveal):** `"text-transparent bg-gray-300 rounded-sm select-none transition-all duration-300"`
+  *(The text is invisible, but the grey background creates a perfect "fill-in-the-blank" block exactly the width of the missing word).*
+
+- **State C (Active Ayah - Mastered/Revealed words AFTER Reveal):** `"text-black bg-transparent transition-all duration-300"`
+  *(The word is fully readable).*
+
+## 3. Verify the Interaction Flow
+- When `isLineRevealed` is `false`, ALL words in the active ayah must use **State B** (grey redacted blocks). The user sees the shape of the sentence but no text.
+- When the user clicks "Reveal Line" (`isLineRevealed` becomes `true`), the words update. Mastered words change to **State C**, and any words still masked by the SRS stage remain as **State B**.
+
+Please update the `span` className logic to use this exact background-color technique to prevent the layout from collapsing.

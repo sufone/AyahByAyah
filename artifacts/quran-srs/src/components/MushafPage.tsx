@@ -115,17 +115,11 @@ export default function MushafPage({
                   key={`${word.verse_key}-${word.position}`}
                   className={
                     mask === "masked"
-                      ? "border-b-2 border-stone-400 transition-colors duration-300"
-                      : "transition-colors duration-300"
+                      ? "text-transparent bg-gray-300 rounded-sm select-none transition-all duration-300"
+                      : mask === "dim"
+                      ? "opacity-20 transition-opacity duration-300"
+                      : "bg-transparent transition-all duration-300"
                   }
-                  style={{
-                    color:
-                      mask === "masked"
-                        ? "transparent"
-                        : mask === "dim"
-                        ? "hsl(var(--muted-foreground) / 0.3)"
-                        : undefined,
-                  }}
                   data-testid={`word-${word.verse_key}-${word.position}`}
                 >
                   {word.text_uthmani}
