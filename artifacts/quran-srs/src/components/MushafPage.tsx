@@ -50,7 +50,8 @@ export default function MushafPage({
 
   return (
     <div
-      className="hafs w-full select-none"
+      className="hafs w-full select-none text-right"
+      dir="rtl"
       style={{ fontSize: "1.9rem", lineHeight: "3.6rem" }}
       data-testid="mushaf-page"
     >
@@ -60,7 +61,7 @@ export default function MushafPage({
         return (
           <div
             key={lineIdx}
-            className="flex flex-row-reverse justify-between w-full items-baseline"
+            className="flex flex-row justify-between items-center w-full leading-none"
             data-testid={`mushaf-line-${lineIdx + 1}`}
           >
             {lineWords.map((word: QpcWord) => {
