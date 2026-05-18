@@ -1,0 +1,35 @@
+# Ultimate Architecture Pivot: QPC Page-Specific Fonts (The Gold Standard)
+
+We are moving to the absolute gold standard for digital Mushaf rendering: Page-Specific QPC (King Fahd Complex) Fonts. 
+
+Instead of rendering standard Arabic strings that break layout across different screen sizes, we will use 604 distinct font files. In these fonts, a specific Unicode character maps directly to an entire hand-drawn word for that exact page. This guarantees a perfect 15-line printed layout while keeping the text as fully manipulatable HTML/DOM nodes.
+
+Please completely refactor the data fetching, font loading, and rendering logic based on these strict rules:
+
+## 1. Data Fetching (Quran.com API v4 - `code_v1`)
+- We must fetch the specific font glyph codes, not standard Uthmani text.
+- Fetch page data using this endpoint:
+  `https://api.quran.com/api/v4/verses/by_page/{page_number}?words=true&word_fields=code_v1,line_number,v1_page`
+- The `words` array will now contain `code_v1` (a mapped string like `&#xfb51;` or an escaped unicode character) and `line_number`.
+
+## 2. Dynamic Font Loading (Nuqayah QPC Fonts)
+- We cannot load 604 fonts on initial app load. We must load the specific font for the page dynamically when the user navigates to it.
+- In the `MushafPage.svelte` component, when `page_number` changes, dynamically load the font file from the Nuqayah repository CDN:
+  - Base URL: `https://raw.githubusercontent.com/nuqayah/qpc-fonts/master/mushaf-v1/QCF_P{PADDED_PAGE}.ttf` (Ensure the page number is padded to 3 digits, e.g., `001`, `045`).
+- Inject a dynamic `<style>` block or use the CSS Font Loading API to register the font family as `page-{page_number}` and apply it to the page container.
+
+## 3. Exact Layout Rendering
+- Group the fetched words by their `line_number` (1 through 15) into a 2D array.
+- Create a main container: `<div class="w-full max-w-2xl mx-auto flex flex-col items-stretch" dir="rtl" style="font-family: 'page-{page_number}'">`
+- Iterate over the "Lines" array. Render each line as a flex container:
+  `<div class="flex flex-row-reverse justify-between w-full">`
+- *Crucial Layout Note:* Because the glyphs are mathematically sized to fill exactly one printed line, using `justify-between` will perfectly recreate the physical Mushaf line block.
+- Inside the line container, iterate over the words and render the `code_v1` character inside an inline `<span>`. Use `{@html word.code_v1}` if the API returns HTML entities, or just `{word.code_v1}` if it returns standard Unicode strings.
+
+## 4. The Spaced Repetition (SRS) Masking Trick
+- Because the text is just an HTML `<span>` with a custom font, we can use the incredibly smooth "Transparent Text" trick to hide words for memorization without breaking the layout.
+- **Hidden Word (Masked):** `<span class="text-transparent border-b-2 border-gray-400 cursor-pointer"> ... </span>`
+- **Revealed Word:** `<span class="text-black border-b-2 border-transparent transition-colors duration-300"> ... </span>`
+- Integrate your existing SRS logic: determine which Ayahs/Words should be masked based on the mastery level, and apply the transparent classes dynamically. 
+
+Please refactor the `MushafPage.svelte` component to orchestrate this dynamic font loading, glyph rendering, and CSS masking integration.
