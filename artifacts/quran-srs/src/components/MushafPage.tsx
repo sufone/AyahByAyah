@@ -50,9 +50,16 @@ export default function MushafPage({
 
   return (
     <div
-      className="hafs w-full select-none text-right"
+      className="hafs w-full select-none text-right tracking-normal"
       dir="rtl"
-      style={{ fontSize: "1.9rem", lineHeight: "3.6rem" }}
+      style={{
+        fontSize: "1.9rem",
+        lineHeight: "3.6rem",
+        letterSpacing: "0px",
+        wordSpacing: "0px",
+        fontVariantLigatures: "normal",
+        fontFeatureSettings: '"liga" 1, "dlig" 1',
+      }}
       data-testid="mushaf-page"
     >
       {pageData.lines.map((lineWords, lineIdx) => {
