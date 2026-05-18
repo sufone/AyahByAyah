@@ -1,0 +1,45 @@
+# CRITICAL BUG FIX: QPC Font Loading & PUA Garbled Text
+
+The previous implementation failed. The screenshot shows disjointed, garbled PUA (Private Use Area) characters instead of the Mushaf layout. This means the custom QPC font is failing to load or apply, causing the browser to fall back to a system font that renders the raw PUA unicodes as random letters.
+
+Please implement the following exact fixes to resolve the font architecture:
+
+## 1. Upgrade to v2 API and v2 Fonts (Crucial)
+The `v1` fonts have spotty CDN support. We must switch to `v2`.
+- **API Update:** Change the fetch endpoint to request `code_v2` instead of v1.
+  `https://api.quran.com/api/v4/verses/by_page/{page_number}?words=true&word_fields=code_v2,line_number`
+- The `words` array will now contain `code_v2`.
+
+## 2. Robust Font Loading via Injected `<style>`
+Using the JS `FontFace` API often fails due to strict CORS policies in AI browser environments. We must inject a `<style>` tag directly into the DOM using the official Quran.com V2 WOFF2 fonts.
+- In `MushafPage.tsx`, dynamically generate a CSS block based on the current page.
+- Use this specific, highly-available CDN structure (note: page numbers are usually NOT padded in this CDN, e.g., `p50.woff2`):
+  ```tsx
+  <style>
+    @font-face {
+      font-family: 'p{page_number}-v2';
+      src: url('[https://quran-cdn.b-cdn.net/fonts/v2/woff2/p](https://quran-cdn.b-cdn.net/fonts/v2/woff2/p){page_number}.woff2') format('woff2');
+      font-display: block;
+    }
+    .mushaf-page-text {
+      font-family: 'p{page_number}-v2', sans-serif;
+    }
+  </style>
+3. Render HTML Entities Correctly (React DangerouslySetInnerHTML)
+The code_v2 data comes back as an HTML entity string (e.g., &#xfb51;). If you render it as a standard React text node (<span>{word.code_v2}</span>), it will fail or render literal text.
+
+You MUST render the word using dangerouslySetInnerHTML:
+
+TypeScript
+<span 
+  className="text-black border-b-2 border-transparent" // Add your dynamic SRS transparent classes here
+  dangerouslySetInnerHTML={{ __html: word.code_v2 }} 
+/>
+4. Ensure Exact Layout Scaling
+Because these fonts are meticulously designed to fill the physical page:
+
+The line container MUST be: <div className="flex flex-row-reverse justify-between w-full leading-none">
+
+Set the font size on the main container very large (e.g., text-4xl or text-5xl or dynamic vw) so the flexbox expands the words to perfectly touch the left and right edges.
+
+Please apply these updates to quran-page-api.ts and MushafPage.tsx immediately to fix the rendering.
