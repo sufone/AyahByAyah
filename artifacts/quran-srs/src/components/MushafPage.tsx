@@ -77,26 +77,37 @@ export default function MushafPage({
                 ayahWordPositions[k] = posInAyah + 1;
               }
 
-              // Determine mask state
+              // ── Three-state masking ──────────────────────────────────────
+              // State A: future / locked ayahs → dim
+              // State B: active ayah, before reveal → ALL tokens masked
+              // State C: active ayah, after reveal → SRS partial masking
               let mask: WordMask = "visible";
-              if (isWordToken) {
-                const ayahIdx = wAyah - 1;
-                const activeIdx = activeAyahNumber - 1;
 
-                if (wSurah !== surahNumber) {
-                  mask = "visible";
-                } else if (ayahIdx < activeIdx) {
-                  mask = progress[ayahIdx]?.status === "locked" ? "dim" : "visible";
-                } else if (isActiveAyah) {
-                  if (revealed) {
+              const ayahIdx = wAyah - 1;
+              const activeIdx = activeAyahNumber - 1;
+
+              if (wSurah !== surahNumber) {
+                // Different surah on same page — show as context
+                mask = "visible";
+              } else if (isActiveAyah) {
+                if (!revealed) {
+                  // State B: entire active ayah hidden (words + markers)
+                  mask = "masked";
+                } else {
+                  // State C: SRS partial masking (words only; markers always visible)
+                  if (!isWordToken) {
                     mask = "visible";
                   } else {
                     const maskThreshold = activeTotal - maskedFromEnd;
                     mask = posInAyah >= maskThreshold ? "masked" : "visible";
                   }
-                } else {
-                  mask = "dim";
                 }
+              } else if (ayahIdx < activeIdx) {
+                // Preceding ayahs — visible if unlocked, dim if locked
+                mask = progress[ayahIdx]?.status === "locked" ? "dim" : "visible";
+              } else {
+                // Future ayahs — State A
+                mask = "dim";
               }
 
               return (
